@@ -778,7 +778,7 @@ function map(){
             <img class="mission-cover-scene" alt="">
             <img class="mission-cover-logo" alt="">
           </div>
-          <div class="mission-snapshot"><iframe class="mission-window" title="Gameplay preview" sandbox tabindex="-1"></iframe></div>
+          <div class="mission-snapshot"><iframe class="mission-window" title="Gameplay preview" sandbox="allow-same-origin" tabindex="-1"></iframe></div>
         </div>
       </div>
       <div class="roundlist">${cards}</div>
@@ -876,15 +876,34 @@ function previewMission(card){
       for(const key of Object.keys(state))if(!Object.hasOwn(saved,key))delete state[key];
       Object.assign(state,saved);
     }
-    const styles=document.querySelector('style').textContent;
-    frame.srcdoc=`<!doctype html><html lang="en"><head><meta charset="utf-8"><style>
-      ${styles}
-      .app .page{overflow:hidden;padding:4px;gap:4px}.app .page>header,.app .page>.head{flex-shrink:0}
-      .app :is(.head,.scan-header) h2{display:none}
-      .app .page :is(.head,.scan-header) img{display:none}
-      .app *,.app *::before{animation:none!important}
-      </style></head><body><div class="app"><div class="page">
-      ${markup}</div></div></body></html>`;
+    // Keep the 880 × 495 viewport, but avoid navigating to a large srcdoc
+    // on every hover. The sandbox allows DOM access and still blocks scripts.
+    const doc=frame.contentDocument;
+    if(!doc?.body){
+      frame.addEventListener('load',()=>{
+        if(frame.isConnected && card.hasAttribute('data-previewing'))previewMission(card);
+      },{once:true});
+      return;
+    }
+    if(!doc.head.querySelector('style')){
+      const styles=doc.createElement('style');
+      styles.textContent=document.querySelector('style').textContent+`
+        .app .page{overflow:hidden;padding:4px;gap:4px}
+        .app .page>header,.app .page>.head{flex-shrink:0}
+        .app :is(.head,.scan-header) h2{display:none}
+        .app .page :is(.head,.scan-header) img{display:none}
+        .app *,.app *::before{animation:none!important}
+      `;
+      doc.documentElement.lang='en';
+      doc.head.append(styles);
+      const app=doc.createElement('div');
+      app.className='app';
+      const page=doc.createElement('div');
+      page.className='page';
+      app.append(page);
+      doc.body.replaceChildren(app);
+    }
+    doc.querySelector('.app > .page').innerHTML=markup;
     frame.dataset.loaded=String(round);
   }
   fitMissionWindow(map);
